@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>First-Aid & Triage Assistant</title>
+<style>
+:root{--bg:#eef1f4;--ink:#14232b;--mut:#5b6b75;--red:#c62828;--redbg:#fdecea;--navy:#12343b;--card:#fff;--line:#d5dce1;--amber:#b26a00;--amberbg:#fff4de}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI","Noto Sans Bengali","Nirmala UI",sans-serif}
+header{background:var(--navy);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+header h1{font-size:1rem;margin:0;flex:1;line-height:1.2}
+#timer{font:700 1.3rem ui-monospace,Menlo,Consolas,monospace;background:#0b2227;padding:4px 10px;border-radius:6px;min-width:76px;text-align:center}
+#lang{background:#fff;color:var(--navy);border:0;border-radius:6px;padding:7px 10px;font-weight:700;cursor:pointer}
+.sos{display:flex;gap:8px;padding:8px 14px;background:var(--red);position:sticky;top:52px;z-index:4}
+.sos a{flex:1;text-align:center;background:#fff;color:var(--red);font-weight:800;text-decoration:none;padding:9px;border-radius:6px}
+main{max-width:640px;margin:0 auto;padding:14px 14px 60px}
+.b{max-width:88%;padding:10px 13px;border-radius:14px;margin:8px 0;white-space:pre-line}
+.bot{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:3px}
+.me{background:var(--navy);color:#fff;margin-left:auto;border-bottom-right-radius:3px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.qr{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+button.q{border:2px solid var(--navy);background:#fff;color:var(--navy);padding:12px 16px;border-radius:10px;font:700 1rem inherit;font-family:inherit;cursor:pointer;flex:1 1 40%}
+button.q:active{background:var(--navy);color:#fff}
+.grid button.q{padding:20px 8px;font-size:1.05rem}
+.grid .ic{display:block;font-size:2rem}
+.sev{padding:12px 14px;border-radius:10px;font-weight:800;margin:12px 0}
+.crit{background:var(--red);color:#fff}.urg{background:var(--amberbg);color:var(--amber);border:2px solid var(--amber)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+.box h3{margin:0 0 6px;font-size:1rem}
+ol,ul{margin:0;padding-left:22px}li{margin:6px 0}
+.dont{border-color:var(--red);background:var(--redbg)}.dont li{list-style:"✖  "}
+.flag li{color:var(--red);font-weight:600}
+.card{border:3px solid var(--navy);background:#fff;border-radius:10px;padding:14px;margin:14px 0;font-size:.93rem}
+.card h3{margin:0 0 8px;font-size:1.1rem;color:var(--navy)}
+.card table{width:100%;border-collapse:collapse}.card td{padding:4px 0;vertical-align:top;border-bottom:1px solid var(--line)}
+.card td:first-child{color:var(--mut);width:36%;padding-right:8px}
+input{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit;margin:6px 0}
+.act{display:flex;gap:8px;flex-wrap:wrap}
+.act button{flex:1;border:0;background:var(--navy);color:#fff;padding:12px;border-radius:8px;font:700 .95rem inherit;font-family:inherit;cursor:pointer}
+.act .alt{background:#fff;color:var(--navy);border:2px solid var(--navy)}
+small{color:var(--mut)}
+@media print{header,.sos,.noprint{display:none!important}.card{border-width:2px}}
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1><span id="timer">00:00</span><button id="lang" onclick="toggleLang()">বাংলা</button></header>
+<div class="sos"><a href="tel:108">📞 108 <span id="l108"></span></a><a href="tel:112">📞 112 <span id="l112"></span></a></div>
+<main id="app"></main>
+
+<script>
+// ---------- DATA (edit text here to change the app's content) ----------
+const Y = r => ({en:'Yes', bn:'হ্যাঁ', r});
+const N = r => ({en:'No', bn:'না', r});
+
+const COMMON = [
+ {q:{en:'Is the person awake and responding? (Call loudly, tap the shoulder.)', bn:'রোগী কি জেগে আছে ও সাড়া দিচ্ছে? (জোরে ডাকুন, কাঁধে চাপড় দিন।)'}, o:[Y(0), N(1)]},
+ {q:{en:'Is the person breathing normally?', bn:'রোগী কি স্বাভাবিকভাবে শ্বাস নিচ্ছে?'},
+  o:[Y(0), {en:'No / gasping', bn:'না / হাঁপাচ্ছে', r:1}]}
+];
+
+const CPR = {
+ en:['Call 108 NOW. Put the phone on speaker.','Lay the person flat on their back on a firm surface.','Place both hands on the centre of the chest. Push hard and fast: 5–6 cm deep, 100–120 times a minute.','Do not stop until help arrives or the person wakes up. Swap with someone if you are tired.','Ask someone to look for an AED (defibrillator) nearby.'],
+ bn:['এখনই 108-এ ফোন করুন। ফোন স্পিকারে রাখুন।','রোগীকে শক্ত সমতল জায়গায় চিৎ করে শোয়ান।','বুকের ঠিক মাঝখানে দুই হাত রেখে জোরে ও দ্রুত চাপ দিন: ৫–৬ সেমি গভীর, মিনিটে ১০০–১২০ বার।','সাহায্য না আসা বা রোগী জেগে ওঠা পর্যন্ত থামবেন না। ক্লান্ত হলে অন্য কাউকে দিন।','কাছাকাছি AED (ডিফিব্রিলেটর) আছে কিনা কাউকে খুঁজতে বলুন।']
+};
+
+const SC = {
+ cardiac:{ic:'❤️', n:{en:'Cardiac / chest pain', bn:'হৃদরোগ / বুকে ব্যথা'},
+  qs:[
+   {q:{en:'Is there chest pain or pressure, spreading to arm, jaw or back, with sweating or nausea?', bn:'বুকে চাপ বা ব্যথা কি হাত, চোয়াল বা পিঠে ছড়াচ্ছে, সঙ্গে ঘাম বা বমিভাব?'}, o:[Y(1), N(0)]},
+   {q:{en:'How long has it lasted?', bn:'কতক্ষণ ধরে চলছে?'}, o:[{en:'Under 10 min', bn:'১০ মিনিটের কম', r:0},{en:'10 min or more', bn:'১০ মিনিট বা বেশি', r:1}]}],
+  _:{steps:{en:['Call 108 now and say "possible heart attack".','Help the person sit half-upright with knees bent. Keep them calm and still.','Loosen tight clothing (collar, belt).','If awake and not allergic, let them chew one aspirin (300–325 mg).','Stay with them and watch their breathing. If they collapse, start CPR.'],
+   bn:['এখনই 108-এ ফোন করে বলুন "সম্ভাব্য হার্ট অ্যাটাক"।','রোগীকে হেলান দিয়ে আধা-বসা অবস্থায় রাখুন, হাঁটু ভাঁজ করে। শান্ত ও স্থির রাখুন।','আঁটসাঁট জামাকাপড় (কলার, বেল্ট) আলগা করুন।','জেগে থাকলে এবং অ্যালার্জি না থাকলে একটি অ্যাসপিরিন (৩০০–৩২৫ মিগ্রা) চিবিয়ে খেতে দিন।','পাশে থাকুন, শ্বাস লক্ষ্য করুন। অজ্ঞান হয়ে গেলে CPR শুরু করুন।']},
+   dont:{en:['Do not let them walk or drive.','Do not give food or drink.','Do not leave them alone.'],bn:['হাঁটতে বা গাড়ি চালাতে দেবেন না।','খাবার বা পানীয় দেবেন না।','একা রেখে যাবেন না।']}}},
+ snake:{ic:'🐍', n:{en:'Snakebite', bn:'সাপের কামড়'},
+  qs:[
+   {q:{en:'Any drooping eyelids, trouble speaking/swallowing/breathing, or fast-spreading swelling and severe pain?', bn:'চোখের পাতা ঝুলে যাওয়া, কথা বলতে/গিলতে/শ্বাস নিতে কষ্ট, বা দ্রুত ফোলা ও তীব্র ব্যথা হচ্ছে কি?'}, o:[Y(1), N(0)]},
+   {q:{en:'Did you see the snake or take a photo?', bn:'সাপটি দেখেছেন বা ছবি তুলেছেন?'}, o:[Y(0), N(0)]}],
+  _:{steps:{en:['Move away from the snake. Keep the person calm and still; movement spreads venom.','Remove rings, watches and tight clothing near the bite.','Keep the bitten limb still, at or slightly below heart level. Splint it with a cloth or stick.','Call 108 and go to a hospital that has antivenom. Note the time of the bite.','If safe, photograph the snake from a distance. Never try to catch it.'],
+   bn:['সাপের কাছ থেকে সরে আসুন। রোগীকে শান্ত ও স্থির রাখুন; নড়াচড়ায় বিষ ছড়ায়।','কামড়ের জায়গার কাছের আংটি, ঘড়ি ও আঁটসাঁট কাপড় খুলে ফেলুন।','কামড়ানো অঙ্গ স্থির রাখুন, হৃদয়ের সমান বা সামান্য নিচে। কাপড় বা কাঠি দিয়ে বেঁধে নড়াচড়া আটকান।','108-এ ফোন করুন এবং অ্যান্টিভেনম আছে এমন হাসপাতালে যান। কামড়ের সময় লিখে রাখুন।','নিরাপদ হলে দূর থেকে সাপের ছবি তুলুন। সাপ ধরার চেষ্টা করবেন না।']},
+   dont:{en:['Do not cut, suck or squeeze the bite.','Do not tie a tight tourniquet or apply ice.','Do not use herbs or rely on a local healer (ojha); go to hospital.','Do not let the person walk around.'],bn:['কামড়ের জায়গা কাটবেন না, মুখ দিয়ে চুষবেন না, চাপবেন না।','শক্ত করে বাঁধবেন না, বরফ দেবেন না।','গাছগাছড়া বা ওঝার ওপর ভরসা করবেন না; হাসপাতালে যান।','রোগীকে হাঁটতে দেবেন না।']}}},
+ road:{ic:'🚗', n:{en:'Road accident', bn:'সড়ক দুর্ঘটনা'},
+  qs:[
+   {q:{en:'Is there heavy bleeding (blood flowing or soaking clothes)?', bn:'প্রচুর রক্তপাত হচ্ছে কি (রক্ত ঝরছে বা কাপড় ভিজে যাচ্ছে)?'}, o:[Y(1), N(0)]},
+   {q:{en:'Neck or back pain, or cannot move arms or legs?', bn:'ঘাড় বা পিঠে ব্যথা, বা হাত-পা নাড়াতে পারছে না?'}, o:[Y(1), N(0)]}],
+  _:{steps:{en:['Make the area safe: turn off engines, switch on hazard lights, warn other traffic.','Call 108 / 112 and give the exact location.','Press a clean cloth firmly on any bleeding. Keep pressing; add more cloth on top if soaked.','Keep the head, neck and back still. Move the person only if there is fire or immediate danger.','Keep them warm and talk to them until help arrives.'],
+   bn:['জায়গা নিরাপদ করুন: ইঞ্জিন বন্ধ করুন, হ্যাজার্ড লাইট জ্বালান, অন্য গাড়িকে সতর্ক করুন।','108 / 112-এ ফোন করে ঠিক জায়গা জানান।','রক্ত পড়ার জায়গায় পরিষ্কার কাপড় শক্ত করে চেপে ধরুন। ভিজে গেলে ওপরে আরও কাপড় দিন, ছাড়বেন না।','মাথা, ঘাড় ও পিঠ স্থির রাখুন। আগুন বা তাৎক্ষণিক বিপদ না থাকলে সরাবেন না।','গরম রাখুন এবং সাহায্য না আসা পর্যন্ত কথা বলে যান।']},
+   dont:{en:['Do not remove a helmet.','Do not give water or food.','Do not pull out objects stuck in the body.'],bn:['হেলমেট খুলবেন না।','জল বা খাবার দেবেন না।','শরীরে বিঁধে থাকা জিনিস টেনে বের করবেন না।']}}},
+ burn:{ic:'🔥', n:{en:'Burn / heatstroke', bn:'পোড়া / হিটস্ট্রোক'},
+  qs:[
+   {q:{en:'What happened?', bn:'কী হয়েছে?'}, o:[{en:'Burn (fire / hot liquid)', bn:'পুড়ে গেছে (আগুন / গরম তরল)', r:0, v:'burn'},{en:'Heat / sun illness', bn:'রোদ / গরমে অসুস্থ', r:0, v:'heat'}]},
+   {q:{en:'Any severe sign? Confusion, fits, no sweating, hot dry skin, OR large blisters, burns on face or a large area?', bn:'গুরুতর লক্ষণ আছে? বিভ্রান্তি, খিঁচুনি, ঘাম বন্ধ, গরম শুকনো ত্বক, অথবা বড় ফোসকা, মুখে বা বড় অংশে পোড়া?'}, o:[Y(1), N(0)]}],
+  burn:{steps:{en:['Move away from the heat source. Put out flames: stop, drop, roll.','Cool the burn under clean running water for 20 minutes.','Remove rings and loose clothing near the burn, unless stuck to the skin.','Cover loosely with a clean, non-fluffy cloth or cling film.'],
+   bn:['আগুনের উৎস থেকে সরান। আগুন নেভান: থামুন, মাটিতে শুয়ে গড়াগড়ি দিন।','পোড়া জায়গা ২০ মিনিট পরিষ্কার চলমান জলে ঠান্ডা করুন।','আংটি ও আলগা কাপড় খুলুন, চামড়ায় লেগে থাকলে নয়।','পরিষ্কার, লোম ওঠে না এমন কাপড় বা ক্লিং ফিল্ম দিয়ে আলগা করে ঢাকুন।']},
+   dont:{en:['Do not apply ice, butter, toothpaste or oil.','Do not burst blisters.','Do not pull off clothing stuck to the burn.'],bn:['বরফ, মাখন, টুথপেস্ট বা তেল লাগাবেন না।','ফোসকা ফাটাবেন না।','চামড়ায় লেগে থাকা কাপড় টানবেন না।']}},
+  heat:{steps:{en:['Move the person to shade or an air-conditioned room. Call 108 if confused or drowsy.','Remove extra clothing. Wet the skin with cool water and fan them.','Place cold packs at neck, armpits and groin.','Only if fully awake: give small sips of cool water.'],
+   bn:['রোগীকে ছায়ায় বা এসি ঘরে নিন। বিভ্রান্ত বা ঝিমুনি থাকলে 108-এ ফোন করুন।','বাড়তি কাপড় খুলুন। ঠান্ডা জলে ত্বক ভিজিয়ে হাওয়া করুন।','ঘাড়, বগল ও কুঁচকিতে ঠান্ডা প্যাক রাখুন।','পুরো সজাগ থাকলেই অল্প অল্প ঠান্ডা জল খাওয়ান।']},
+   dont:{en:['Do not give fever tablets (paracetamol/aspirin).','Do not force drinks if drowsy.','Do not leave them alone.'],bn:['জ্বরের ওষুধ (প্যারাসিটামল/অ্যাসপিরিন) দেবেন না।','ঝিমুনি থাকলে জোর করে জল খাওয়াবেন না।','একা রেখে যাবেন না।']}}}
+};
+
+const UI = {
+ title:{en:'Emergency First-Aid Assistant', bn:'জরুরি প্রাথমিক চিকিৎসা সহায়ক'},
+ amb:{en:'Ambulance', bn:'অ্যাম্বুলেন্স'}, emg:{en:'Emergency', bn:'জরুরি'},
+ hello:{en:'Stay calm. I will guide you step by step. What is the emergency?', bn:'শান্ত থাকুন। আমি ধাপে ধাপে সাহায্য করব। কী ধরনের জরুরি অবস্থা?'},
+ crit:{en:'🚨 CRITICAL: Call 108 NOW', bn:'🚨 অতি গুরুতর: এখনই 108-এ ফোন করুন'},
+ urg:{en:'⚠️ URGENT: Call 108 or get to a hospital. Keep watching.', bn:'⚠️ জরুরি: 108-এ ফোন করুন বা হাসপাতালে যান। নজর রাখুন।'},
+ flags:{en:'Red flags found', bn:'বিপদের লক্ষণ পাওয়া গেছে'}, steps:{en:'Do this now', bn:'এখনই করুন'}, dont:{en:'Do NOT', bn:'এগুলো করবেন না'},
+ cprT:{en:'No response or breathing: start CPR', bn:'সাড়া/শ্বাস নেই: CPR শুরু করুন'},
+ card:{en:'Paramedic Handoff Card', bn:'প্যারামেডিক হ্যান্ডঅফ কার্ড'},
+ ptl:{en:'Age / sex / known illness / allergy / medicines (optional)', bn:'বয়স / লিঙ্গ / পুরনো রোগ / অ্যালার্জি / ওষুধ (ঐচ্ছিক)'},
+ copy:{en:'Copy summary', bn:'সারাংশ কপি করুন'}, print:{en:'Print', bn:'প্রিন্ট'}, again:{en:'New emergency', bn:'নতুন জরুরি অবস্থা'},
+ copied:{en:'Copied!', bn:'কপি হয়েছে!'},
+ note:{en:'This app gives general first-aid guidance only. It does not replace a doctor. Always call 108/112.', bn:'এটি শুধু সাধারণ প্রাথমিক চিকিৎসার নির্দেশ। ডাক্তারের বিকল্প নয়। সবসময় 108/112-এ ফোন করুন।'},
+ type:{en:'Emergency', bn:'জরুরি অবস্থা'}, sev:{en:'Severity', bn:'গুরুত্ব'}, since:{en:'Time since started', bn:'শুরু থেকে সময়'},
+ pt:{en:'Patient info', bn:'রোগীর তথ্য'}, tl:{en:'Timeline', bn:'সময়ক্রম'}, ans:{en:'Answers', bn:'উত্তর'}, done:{en:'First aid given', bn:'দেওয়া প্রাথমিক চিকিৎসা'},
+ start:{en:'Emergency started', bn:'জরুরি অবস্থা শুরু'}, none:{en:'Not given', bn:'দেওয়া হয়নি'}
+};
+
+// ---------- STATE ----------
+let lang = 'en', S = null, tick = null;
+const $ = id => document.getElementById(id);
+const t = o => o[lang];
+const u = k => UI[k][lang];
+const fmt = ms => { const s = Math.floor(ms/1000); return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); };
+const clock = ms => new Date(ms).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function qlist(){ return COMMON.concat(SC[S.sc].qs); }
+
+function pick(k){
+  S = {sc:k, i:0, a:[], t0:Date.now(), v:'_', end:null, pt:''};
+  clearInterval(tick);
+  tick = setInterval(() => { $('timer').textContent = fmt(Date.now() - S.t0); }, 1000);
+  render(); window.scrollTo(0, 0);
+}
+function answer(oi){
+  const q = qlist()[S.i], o = q.o[oi];
+  S.a.push({q, o, at:Date.now()});
+  if (o.v) S.v = o.v;
+  S.i++;
+  if (S.i >= qlist().length) S.end = Date.now();
+  render(); window.scrollTo(0, document.body.scrollHeight);
+}
+function reset(){ clearInterval(tick); S = null; $('timer').textContent = '00:00'; render(); }
+function toggleLang(){ lang = lang === 'en' ? 'bn' : 'en'; render(); }
+
+// ---------- RESULT LOGIC ----------
+function info(){
+  const reds = S.a.filter(x => x.o.r);
+  const cpr = !!(S.a[0] && S.a[0].o.r) || !!(S.a[1] && S.a[1].o.r);
+  const root = SC[S.sc];
+  const grp = root[S.v] || root._;
+  return {reds, cpr, critical: reds.length > 0, steps: cpr ? CPR : grp.steps, dont: grp.dont};
+}
+
+function summary(){
+  const f = info(), end = S.end;
+  const L = [];
+  L.push('=== ' + u('card') + ' ===');
+  L.push(u('type') + ': ' + t(SC[S.sc].n));
+  L.push(u('sev') + ': ' + (f.critical ? 'CRITICAL' : 'URGENT'));
+  L.push(u('since') + ': ' + fmt(end - S.t0));
+  L.push(u('pt') + ': ' + (S.pt || '-'));
+  L.push(u('tl') + ':');
+  L.push('  ' + clock(S.t0) + ' (00:00) ' + u('start'));
+  S.a.forEach(x => L.push('  ' + clock(x.at) + ' (' + fmt(x.at - S.t0) + ') ' + t(x.q.q) + ' -> ' + t(x.o)));
+  L.push(u('flags') + ': ' + (f.reds.map(x => t(x.q.q)).join(' | ') || '-'));
+  L.push(u('done') + ':');
+  t(f.steps).forEach((s, i) => L.push('  ' + (i+1) + '. ' + s));
+  return L.join('\n');
+}
+
+function cardHTML(){
+  const f = info(), end = S.end;
+  const rows = S.a.map(x => `<tr><td>${clock(x.at)}<br><small>+${fmt(x.at - S.t0)}</small></td><td>${esc(t(x.q.q))}<br><b>${esc(t(x.o))}</b></td></tr>`).join('');
+  return `<div class="card"><h3>🩺 ${u('card')}</h3><table>
+   <tr><td>${u('type')}</td><td><b>${t(SC[S.sc].n)}</b></td></tr>
+   <tr><td>${u('sev')}</td><td><b style="color:${f.critical ? 'var(--red)' : 'var(--amber)'}">${f.critical ? 'CRITICAL' : 'URGENT'}</b></td></tr>
+   <tr><td>${u('since')}</td><td>${fmt(end - S.t0)} (${clock(S.t0)} → ${clock(end)})</td></tr>
+   <tr><td>${u('pt')}</td><td>${esc(S.pt) || '-'}</td></tr>
+   <tr><td>${u('flags')}</td><td>${f.reds.map(x => '• ' + esc(t(x.q.q))).join('<br>') || '-'}</td></tr>
+   <tr><td>${u('done')}</td><td>${t(f.steps).map((s, i) => (i+1) + '. ' + esc(s)).join('<br>')}</td></tr>
+  </table><h3 style="margin-top:12px">${u('tl')}</h3><table>${rows}</table></div>`;
+}
+
+// ---------- RENDER ----------
+function render(){
+  $('title').textContent = u('title');
+  $('lang').textContent = lang === 'en' ? 'বাংলা' : 'English';
+  $('l108').textContent = u('amb'); $('l112').textContent = u('emg');
+  document.documentElement.lang = lang;
+  const app = $('app');
+  const bub = (c, h) => `<div class="b ${c}">${h}</div>`;
+  if (!S){
+    app.innerHTML = bub('bot', u('hello')) + '<div class="grid">' +
+      Object.keys(SC).map(k => `<button class="q" onclick="pick('${k}')"><span class="ic">${SC[k].ic}</span>${t(SC[k].n)}</button>`).join('') +
+      '</div><small>' + u('note') + '</small>';
+    return;
+  }
+  let h = bub('me', SC[S.sc].ic + ' ' + t(SC[S.sc].n));
+  S.a.forEach(x => { h += bub('bot', esc(t(x.q.q))) + bub('me', esc(t(x.o))); });
+  if (S.end === null){
+    const q = qlist()[S.i];
+    h += bub('bot', esc(t(q.q))) + '<div class="qr">' + q.o.map((o, i) => `<button class="q" onclick="answer(${i})">${t(o)}</button>`).join('') + '</div>';
+  } else {
+    const f = info();
+    h += `<div class="sev ${f.critical ? 'crit' : 'urg'}">${f.critical ? u('crit') : u('urg')}</div>`;
+    if (f.reds.length) h += `<div class="box flag"><h3>${u('flags')}</h3><ul>${f.reds.map(x => '<li>' + esc(t(x.q.q)) + '</li>').join('')}</ul></div>`;
+    h += `<div class="box"><h3>${f.cpr ? u('cprT') : u('steps')}</h3><ol>${t(f.steps).map(s => '<li>' + esc(s) + '</li>').join('')}</ol></div>`;
+    h += `<div class="box dont"><h3>${u('dont')}</h3><ul>${t(f.dont).map(s => '<li>' + esc(s) + '</li>').join('')}</ul></div>`;
+    h += `<div class="noprint"><input id="pt" placeholder="${u('ptl')}" value="${esc(S.pt)}" oninput="S.pt=this.value;$('card').innerHTML=cardHTML()"></div>`;
+    h += `<div id="card">${cardHTML()}</div>`;
+    h += `<div class="act noprint"><button onclick="copyIt(this)">${u('copy')}</button><button class="alt" onclick="window.print()">${u('print')}</button><button class="alt" onclick="reset()">${u('again')}</button></div><p><small>${u('note')}</small></p>`;
+  }
+  app.innerHTML = h;
+}
+function copyIt(btn){
+  const done = () => { btn.textContent = u('copied'); setTimeout(() => btn.textContent = u('copy'), 1500); };
+  if (navigator.clipboard) navigator.clipboard.writeText(summary()).then(done, done); else done();
+}
+render();
+</script>
+</body>
+</html>
